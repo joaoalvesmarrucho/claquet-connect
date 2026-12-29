@@ -10,26 +10,28 @@ const name = 'claquet-connect'
 // A GUI extension host can have a much shorter PATH than a login shell.
 // Ask VS Code for the installed extension directory. Never scan user profiles
 // or launch a CLI from a project setting or relative PATH entry.
-function codexDirs(root, platform, arch) {
-  if (!root || !path.isAbsolute(root)) return []
+function codexDirs(root, platform, arch, paths) {
+  if (!root || !paths.isAbsolute(root)) return []
   const cpu = { arm64: 'aarch64', x64: 'x86_64' }[arch]
   const system = { darwin: 'macos', win32: 'windows' }[platform]
   if (!system || !cpu) return []
-  return [path.join(root, 'bin', system + '-' + cpu), path.join(root, 'bin', platform + '-' + arch)]
+  return [paths.join(root, 'bin', system + '-' + cpu), paths.join(root, 'bin', platform + '-' + arch)]
 }
 
 async function resolveProgram(program, { extensionRoot, inWorkspace, env = process.env, platform = process.platform,
   arch = process.arch, available = executable } = {}) {
   const win = platform === 'win32'
-  const extra = program === 'codex' ? codexDirs(extensionRoot, platform, arch)
-    : win ? (env.ProgramFiles ? [path.join(env.ProgramFiles, 'nodejs')] : [])
+  const paths = win ? path.win32 : path.posix
+  const programFiles = env.ProgramFiles || env.PROGRAMFILES
+  const extra = program === 'codex' ? codexDirs(extensionRoot, platform, arch, paths)
+    : win ? (programFiles ? [paths.join(programFiles, 'nodejs')] : [])
       : ['/opt/homebrew/bin', '/usr/local/bin']
-  const dirs = (env.PATH || '').split(win ? ';' : ':')
+  const dirs = (env.PATH || (win && env.Path) || '').split(paths.delimiter)
   if (program === 'codex') dirs.unshift(...extra)
   else dirs.push(...extra)
   for (const dir of new Set(dirs)) {
-    if (!path.isAbsolute(dir)) continue
-    const file = path.join(dir, program + (win ? '.exe' : ''))
+    if (!paths.isAbsolute(dir)) continue
+    const file = paths.join(dir, program + (win ? '.exe' : ''))
     if (inWorkspace?.(file) || !await available(file)) continue
     return file
   }
@@ -42,19 +44,50 @@ async function executable(file) {
   } catch { return false }
 }
 
-function runner(binary, cwd) {
-  return async args => (await execute(binary, args, { cwd, windowsHide: true, timeout: 15000, maxBuffer: 256 * 1024 })).stdout
+function runner(binary, cwd, env) {
+  return async args => (await execute(binary, args, {
+    cwd, windowsHide: true, timeout: 15000, maxBuffer: 256 * 1024, env: env && { ...process.env, ...env }
+  })).stdout
 }
 
-async function checkNode(command, cwd) {
+async function checkNode(command, cwd, env) {
   if (!command) throw new Error('VS Code could not find Node.js. Install Node.js 22 or later, then restart VS Code.')
   let output
-  try { output = await runner(command, cwd)(['--version']) } catch {
+  try {
+    // Make the desktop host prove it is executing Node code. An Electron
+    // version alone does not tell us whether Node mode is enabled.
+    output = await runner(command, cwd, env)(env ? ['--print', 'process.version'] : ['--version'])
+  } catch {
     throw new Error('VS Code could not run Node.js. Check the installation and restart VS Code.')
   }
   if (!(Number(/^v(\d+)\./.exec(output)?.[1]) >= 22)) {
     throw new Error('This Node.js version is too old for Claquet Connect. Update to Node.js 22 or later and restart VS Code.')
   }
+}
+
+// Cline launches the server itself. Persist only the switch it needs, never
+// the extension host's environment. Probe the exact executable before setup.
+async function bundledCline(args, cwd, { inWorkspace, host = process, probe = checkNode } = {}) {
+  const { execPath, versions, platform } = host
+  const paths = platform === 'win32' ? path.win32 : path.posix
+  if (!versions.electron || !paths.isAbsolute(execPath) || inWorkspace?.(execPath)) return
+  const env = { ELECTRON_RUN_AS_NODE: '1' }
+  try {
+    await probe(execPath, cwd, env)
+    return { command: execPath, args, env }
+  } catch { return undefined }
+}
+
+async function checkedServer(client, config, cwd, options = {}) {
+  try {
+    await (options.probe || checkNode)(config.command, cwd)
+    return config
+  } catch (error) {
+    if (client !== 'Cline') throw error
+  }
+  const bundled = await bundledCline(config.args, cwd, options)
+  if (bundled) return bundled
+  throw Object.assign(new Error('Cline needs Node.js 22 or later to run Claquet tools. Update VS Code or install Node.js LTS, then quit and reopen VS Code.'), { code: 'NO_CLINE_RUNTIME' })
 }
 
 // Never echo CLI streams. They can contain private config values. Only a
@@ -122,7 +155,8 @@ function clinePlan(text, config) {
     const transport = object(entry) && 'transport' in entry ? entry.transport : entry
     const ready = transport?.command === config.command && Array.isArray(transport.args) &&
       transport.args.length === 1 && transport.args[0] === config.args[0] &&
-      (!transport.type || transport.type === 'stdio') && !transport.url && !entry.url
+      (!transport.type || transport.type === 'stdio') && !transport.url && !entry.url &&
+      (!config.env || transport.env?.ELECTRON_RUN_AS_NODE === config.env.ELECTRON_RUN_AS_NODE)
     return { status: ready ? 'ready' : 'different' }
   }
   // An escaped or repeated server key could make the insertion ambiguous.
@@ -143,4 +177,4 @@ function clinePlan(text, config) {
   return { status: 'add', offset, insert }
 }
 
-module.exports = { resolveProgram, runner, checkNode, registerCodex, clinePlan, clineSettings }
+module.exports = { resolveProgram, runner, checkNode, checkedServer, bundledCline, registerCodex, clinePlan, clineSettings }

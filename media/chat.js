@@ -126,6 +126,7 @@ function pairing({ setup, project, owner }, changed) {
         : approved ? 'Continue in the same ' + chat + ' chat that gave you the code. Your changes appear on the ' + owner + ' timeline.'
           : 'Review access here. Then type your edits in the same ' + chat + ' chat that gave you the code.'
   for (const action of ['install', 'configure', 'retry']) button(action).hidden = !setup[action]
+  button('install').textContent = setup.install || ''
   button('serverList').hidden = !setup.servers
   button('selectProject').hidden = !linked || !!project
   button('reviewAccess').hidden = !linked || !project || approved

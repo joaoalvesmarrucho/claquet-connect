@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
-const { resolveProgram, checkNode, registerCodex, clinePlan, clineSettings } = require('../registration')
+const { resolveProgram, checkNode, checkedServer, registerCodex, clinePlan, clineSettings } = require('../registration')
 const config = { command: '/one path/node', args: ['/second path/mcp.cjs'] }
 
 test('Cline 4 uses the effective user file even if a legacy VS Code file is present', () => {
@@ -59,13 +59,14 @@ const current = { name: 'claquet-connect', enabled: true, transport: { type: 'st
 const missing = () => Object.assign(new Error('missing'), { code: 1, stderr: "Error: No MCP server named 'claquet-connect' found.\n" })
 
 test('VS Code can use a bundled Codex executable and an absolute Node without shell aliases', async () => {
-  const root = path.resolve('test client')
   for (const [platform, expected] of [['darwin', 'macos-aarch64/codex'], ['win32', 'windows-x86_64/codex.exe']]) {
-    const file = path.join(root, 'bin', expected)
+    const root = platform === 'win32' ? 'C:\\test client' : '/test client'
+    const file = (platform === 'win32' ? path.win32 : path.posix).join(root, 'bin', expected)
     const result = await resolveProgram('codex', { extensionRoot: root, env: { PATH: '' }, platform,
       arch: platform === 'darwin' ? 'arm64' : 'x64', available: async item => item === file })
     assert.equal(result, file)
   }
+  const root = path.resolve('test client')
   const opts = { env: { PATH: ['.', 'relative', root].join(path.delimiter) }, available: async () => true }
   assert.equal(await resolveProgram('codex', opts), path.join(root, process.platform === 'win32' ? 'codex.exe' : 'codex'))
   assert.equal(await resolveProgram('codex', { ...opts, inWorkspace: () => true }), undefined)
@@ -73,6 +74,61 @@ test('VS Code can use a bundled Codex executable and an absolute Node without sh
     assert.equal(await resolveProgram('node', { env: { PATH: '' }, available: async p => p === '/opt/homebrew/bin/node' }), '/opt/homebrew/bin/node')
   }
   await assert.rejects(checkNode(undefined, root), /Node.js 22/)
+})
+
+const winHost = { platform: 'win32', execPath: 'C:\\Program Files\\Microsoft VS Code\\Code.exe', versions: { electron: '43' } }
+const storage = 'C:\\Users\\Test User\\AppData\\Roaming\\Code\\User\\globalStorage\\claquet-studio.claquet'
+const args = [path.win32.join(storage, 'mcp.cjs')]
+
+test('Windows setup prefers an installed Node, including Path and Program Files, outside the project', async () => {
+  for (const env of [{ Path: '.;relative;C:\\work;D:\\Node JS' }, { PROGRAMFILES: 'C:\\Program Files' }]) {
+    const command = await resolveProgram('node', { platform: 'win32', env, inWorkspace: f => f.startsWith('C:\\work\\'),
+      available: async () => true })
+    assert.equal(command, env.Path ? 'D:\\Node JS\\node.exe' : 'C:\\Program Files\\nodejs\\node.exe')
+    const probe = async file => assert.equal(file, command)
+    assert.deepEqual(await checkedServer('Cline', { command, args }, storage, { host: winHost, probe }), { command, args })
+  }
+})
+
+test('Windows Cline with missing or unusable Node probes VS Code and keeps its launch flag in both settings layouts', async () => {
+  const missing = await resolveProgram('node', { platform: 'win32', env: { Path: 'C:\\Windows' }, available: async () => false })
+  assert.equal(missing, undefined)
+  for (const command of [missing, 'C:\\Old Node\\node.exe']) {
+    const probes = []
+    const probe = async (file, cwd, env) => {
+      probes.push([file, cwd, env])
+      if (file !== winHost.execPath) throw new Error('Missing or old Node')
+    }
+    const server = await checkedServer('Cline', { command, args }, storage, { host: winHost, probe })
+    const flags = { ELECTRON_RUN_AS_NODE: '1' }
+    assert.deepEqual(probes, [[command, storage, undefined], [winHost.execPath, storage, flags]])
+    assert.deepEqual(server, { command: winHost.execPath, args, env: flags })
+    const plan = clinePlan('{}', server)
+    const saved = JSON.parse('{' + plan.insert + '}').mcpServers['claquet-connect']
+    assert.deepEqual(saved, server)
+    const status = entry => clinePlan(JSON.stringify({ mcpServers: { 'claquet-connect': entry } }), server).status
+    assert.equal(status(saved), 'ready')
+    assert.equal(status({ transport: { ...saved, type: 'stdio' } }), 'ready')
+    assert.equal(status({ ...saved, disabled: true }), 'disabled')
+    assert.equal(status({ ...saved, env: undefined }), 'different')
+    assert.equal(status({ transport: { ...saved, env: { ELECTRON_RUN_AS_NODE: '0' } } }), 'different')
+  }
+})
+
+test('unavailable VS Code runtime stops Cline setup without changing other clients or leaking probe output', async () => {
+  const probes = []
+  const probe = async file => {
+    if (file) probes.push(file)
+    throw new Error(file ? 'private output' : 'missing Node')
+  }
+  const check = (client, options) => checkedServer(client, { args }, storage, { host: winHost, probe, ...options })
+  for (const client of ['Codex', 'GitHub Copilot', 'Other MCP client']) await assert.rejects(check(client), /missing Node/)
+  await assert.rejects(check('Cline', { inWorkspace: () => true }), /Update VS Code/)
+  await assert.rejects(check('Cline', { host: { ...winHost, versions: {} } }), /Update VS Code/)
+  await assert.rejects(check('Cline', { host: { ...winHost, execPath: 'Code.exe' } }), /Update VS Code/)
+  assert.deepEqual(probes, [])
+  await assert.rejects(check('Cline'), error => !/private/.test(error.message) && /install Node.js LTS/.test(error.message))
+  assert.deepEqual(probes, [winHost.execPath])
 })
 
 test('Codex registration preserves spaces, verifies the result, and is idempotent', async () => {

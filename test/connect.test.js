@@ -92,6 +92,27 @@ if (process.platform === 'win32') test('a Windows invitation requires the matchi
   assert.equal(fs.existsSync(file), false)
 })
 
+if (process.env.CLAQUET_TEST_ELECTRON) test('Cline settings can launch the server and link through VS Code without standalone Node', async t => {
+  const { checkedServer, clinePlan } = require('../registration')
+  const script = process.env.CLAQUET_MCP || path.resolve(__dirname, '../mcp.js')
+  const host = { platform: process.platform, execPath: process.env.CLAQUET_TEST_ELECTRON, versions: { electron: true } }
+  const before = process.env.ELECTRON_RUN_AS_NODE
+  const config = await checkedServer('Cline', { args: [script] }, __dirname, { host })
+  const { insert } = clinePlan('{}', config)
+  const entry = JSON.parse('{' + insert + '}').mcpServers['claquet-connect']
+  assert.equal(entry.command, host.execPath)
+  assert.deepEqual(entry.env, { ELECTRON_RUN_AS_NODE: '1' })
+  assert.equal(process.env.ELECTRON_RUN_AS_NODE, before)
+  const agent = await client(entry, __dirname)
+  t.after(() => agent.close())
+  assert.ok((await agent.list()).tools.some(tool => tool.name === 'claquet_connect'))
+  const code = await agent.code()
+  assert.equal((await agent.call('claquet_project')).isError, true)
+  const channel = await link(code, () => 'fixture', () => {})
+  t.after(() => channel.dispose())
+  assert.match((await agent.call('claquet_connect')).content[0].text, /already linked/i)
+})
+
 test('pairing and retries disclose no video and never prompt for project access', async t => {
   const agent = await client(process.env.CLAQUET_MCP || path.resolve(__dirname, '../mcp.js'), __dirname)
   t.after(() => agent.close())
