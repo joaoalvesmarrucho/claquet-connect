@@ -43,7 +43,19 @@
     }
   },
   "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "claquet",
+        "displayName": "Claquet",
+        "managementCommand": "claquet.clineModel"
+      }
+    ],
     "commands": [
+      {
+        "command": "claquet.clineModel",
+        "title": "Manage Claquet model for Cline",
+        "category": "Claquet Connect"
+      },
       {
         "command": "claquet.open",
         "title": "Open project",

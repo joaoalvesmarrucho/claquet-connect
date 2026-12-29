@@ -3,6 +3,7 @@
 const vscode = require('vscode')
 const { window, workspace, commands, env } = vscode
 const { Account } = require('./account')
+const { createProvider } = require('./provider')
 const { randomUUID } = require('node:crypto')
 
 const { Connect, reviewable, tools, toolResult } = require('./connect')
@@ -30,6 +31,7 @@ function registerContext(context, engine) {
   status.command = 'claquet.sidebar'
   status.name = 'Claquet Connect'
   const account = new Account(undefined, undefined, reset)
+  const provider = createProvider(vscode, account, connect)
   let epoch = 0
 
   function update() {
@@ -41,6 +43,7 @@ function registerContext(context, engine) {
 
   function reset() {
     epoch++
+    provider.reset()
     panel.resetChat()
     panel.control.clear()
     if (panel.control.target?.owner === 'Desktop') panel.control.pin()
@@ -65,7 +68,7 @@ function registerContext(context, engine) {
     if (managed) {
       const approve = 'Continue in browser'
       const result = await window.showInformationMessage('Sign in to Claquet AI?', {
-        modal: true, detail: 'Compare the codes and approve a six-hour Claquet desktop session. This allows paid AI requests and access to your private projects. This extension uses it for chat and conversation history. You will review the project before the first message. No key is shared with another assistant.'
+        modal: true, detail: 'Compare the codes and approve a six-hour Claquet desktop session. This allows paid AI requests and access to your private projects. You will approve sharing a video or using credit for Cline separately. No key is shared with another assistant.'
       }, approve)
       if (result !== approve) return
     }
@@ -286,6 +289,10 @@ function registerContext(context, engine) {
   }
 
   register('connect', () => connect())
+  register('clineModel', provider.manage)
+  if (vscode.lm.registerLanguageModelChatProvider) {
+    context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider('claquet', provider))
+  }
   register('disconnect', disconnect)
   register('context', menu)
   register('handoff', prepare)
