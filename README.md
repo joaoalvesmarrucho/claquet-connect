@@ -84,7 +84,7 @@ To carry instructions into the desktop app, choose **Share context → Add a bri
 
 ## Support and privacy
 
-The Mac engine is signed with a Developer ID and has not been notarized by Apple. The Windows engine is unsigned. Your operating system may block this preview. Use a local VS Code window on an Apple Silicon Mac or a Windows x64 PC.
+Apple has notarized the Developer ID–signed Mac engine in Claquet Connect 0.3.4. The Windows engine is unsigned and Windows may block it. Use a local VS Code window on an Apple Silicon Mac or a Windows x64 PC.
 
 For help, email [hello@claquet.studio](mailto:hello@claquet.studio). To [report a bug](https://github.com/joaoalvesmarrucho/claquet-connect/issues), include your VS Code and extension versions. Leave out pairing codes, project files and private conversations.
 
