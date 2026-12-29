@@ -5,7 +5,8 @@ const { StdioClientTransport } = require('@modelcontextprotocol/sdk/client/stdio
 
 async function client(script, cwd) {
   const agent = new Client({ name: 'synthetic-assistant', version: '1.0' })
-  await agent.connect(new StdioClientTransport({ command: process.execPath, args: [script], cwd }))
+  const entry = typeof script === 'string' ? { command: process.execPath, args: [script] } : script
+  await agent.connect(new StdioClientTransport({ ...entry, cwd }))
   const call = (name, args = {}) => agent.callTool({ name, arguments: args })
   return {
     call, list: () => agent.listTools(), close: () => agent.close(),

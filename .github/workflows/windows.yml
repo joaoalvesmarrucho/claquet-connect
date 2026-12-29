@@ -18,11 +18,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Test Windows named pipes and reviewed context sharing
+      - name: Test VS Code as the Cline runtime, Windows named pipes and context sharing
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-WebRequest https://update.code.visualstudio.com/latest/win32-x64-archive/stable -OutFile code.zip
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\vscode"
+          tar -xf code.zip -C "$env:RUNNER_TEMP\vscode"
+          $env:CLAQUET_TEST_ELECTRON = "$env:RUNNER_TEMP\vscode\Code.exe"
           npm ci --ignore-scripts --no-audit --no-fund
           node --test test/connect.test.js test/registration.test.js
       - name: Install by ID in a fresh VS Code profile
@@ -31,9 +35,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          Invoke-WebRequest https://update.code.visualstudio.com/latest/win32-x64-archive/stable -OutFile code.zip
-          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\vscode"
-          tar -xf code.zip -C "$env:RUNNER_TEMP\vscode"
           $code = "$env:RUNNER_TEMP\vscode\bin\code.cmd"
           $ext = "$pwd\installed"
           $data = "$pwd\profile"
@@ -46,6 +47,7 @@ jobs:
           if ($installed.Count -ne 1) { throw 'Expected one Claquet installation' }
           Get-FileHash (Join-Path $installed[0].FullName bin/filmcraft-cli.exe) | Format-List
           $env:CLAQUET_MCP = Join-Path $installed[0].FullName mcp.cjs
+          $env:CLAQUET_TEST_ELECTRON = "$env:RUNNER_TEMP\vscode\Code.exe"
           node --test test/connect.test.js
           $folder = (New-Item -ItemType Directory -Path "$pwd\sample").FullName
           $probe = (New-Item -ItemType Directory -Path "$pwd\probe").FullName

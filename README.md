@@ -25,11 +25,13 @@ Linking gives your assistant a way to work on the selected video. Its messages s
 
 Use desktop VS Code 1.100 or later in a trusted, local window on **Windows x64** or **Apple Silicon Mac**. Manual editing works without an account. The extension includes the video engine. You can leave the standalone app closed and skip the desktop skill download.
 
-**Missing these controls?** Check **Extensions → Installed → Claquet Connect**. The steps below describe 0.3.4. After updating, save your work and run **Developer: Reload Window** from the Command Palette. Reloading clears temporary chats, drafts and links. Request a fresh code if needed.
+**Missing these controls?** Check **Extensions → Installed → Claquet Connect** for version 0.3.5 or later. After updating, save your work and run **Developer: Reload Window** from the Command Palette. Reloading clears temporary chats, drafts and links. Request a fresh code if needed.
 
 ## Use Claquet in Cline
 
-This feature is in local development. It requires the updated extension and account service. The published 0.3.4 preview supports linking a video to Cline.
+**Want Cline to edit your video using your usual model?** [Link Cline to your timeline](#link-another-assistant) and send edits in Cline. Keep your current provider.
+
+You can also choose Claquet as the model that answers Cline tasks. This optional setting uses your Claquet credit.
 
 1. Open **Cline → Settings → API Configuration** in a trusted local VS Code window.
 2. Under **API Provider**, choose **GitHub Copilot (VS Code LM)**. In **Language Model**, select **claquet - Claquet** and choose **Done**. [Cline uses this menu for models from VS Code extensions](https://github.com/cline/cline/blob/main/apps/vscode/src/sdk/vscode-lm/README.md).
@@ -63,7 +65,11 @@ VS Code handles Undo, Redo, Save and Auto Save. Use one editor at a time for eac
 
 **Already have a code?** Click the striped Claquet icon. Choose **Enter code from Codex** (or the chat you picked) and paste the code within two minutes. If you closed setup, use the gear → **Link assistant**. Then go back to the chat that gave you the code.
 
-For first-time setup, install Node.js 22 or later on this computer. In the Claquet sidebar, expand **Assistants** below the project name and click **Connect** beside your chat.
+In the Claquet sidebar, expand **Assistants** below the project name and click **Connect** beside your chat.
+
+**Cline can use the Node.js runtime included with desktop VS Code.** If a separate Node.js 22 or later is unavailable, Claquet checks whether VS Code can run the connection. In that case, **Add to Cline** shows the VS Code executable, such as `Code.exe` on Windows.
+
+**If setup asks for Node.js**, update VS Code and try again with Cline, or install [Node.js LTS](https://nodejs.org/en/download) (22 or later). Quit VS Code completely and reopen it. In a new VS Code terminal, `node --version` should show v22 or later after a separate installation. Choose **Connect** again.
 
 - **Codex** · **Register with Codex** checks your [Codex user settings](https://learn.chatgpt.com/docs/extend/mcp?surface=ide) and adds Claquet if missing. If the tools are missing from your chat, start a new one. Save your work and reload the window if necessary.
 - **GitHub Copilot** · Choose **Open MCP servers**, select **Claquet Connect** and choose **Start**. Review the trust prompt. In Copilot Chat, enable Claquet tools in Agent mode. If [automatic discovery](https://code.visualstudio.com/api/extension-guides/ai/mcp) is unavailable, choose **Manual setup**.
@@ -98,7 +104,7 @@ To carry instructions into the desktop app, choose **Share context → Add a bri
 
 ## Support and privacy
 
-Apple has notarized the Developer ID–signed Mac engine in Claquet Connect 0.3.4. The Windows engine is unsigned and Windows may block it. Use a local VS Code window on an Apple Silicon Mac or a Windows x64 PC.
+Apple has notarized the Developer ID–signed Mac engine. The Windows engine is unsigned and Windows may block it. Use a local VS Code window on an Apple Silicon Mac or a Windows x64 PC.
 
 For help, email [hello@claquet.studio](mailto:hello@claquet.studio). To [report a bug](https://github.com/joaoalvesmarrucho/claquet-connect/issues), include your VS Code and extension versions. Leave out pairing codes, project files and private conversations.
 

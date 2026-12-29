@@ -30,7 +30,7 @@ function registerChat(context, { account, connect, control, peers, linkAssistant
     const { client, peer, description, issue, servers } = setup
     const canOpen = chatCommands.has(client)
     if (!peer) return { client, canOpen, description, issue, servers, prompt: issue ? undefined : firstMessage, manual: !!setup.manual,
-      retry: !!setup.retry, install: !!setup.install, configure: !!setup.configure }
+      retry: !!setup.retry, install: setup.installLabel, configure: !!setup.configure }
     if (peers.get(peer.label) !== peer) return { client, ended: true, prompt: firstMessage, canOpen }
     const grant = control.grants.get(peer)
     const approved = !!grant?.approved && grant.target === target

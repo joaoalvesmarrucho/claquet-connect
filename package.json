@@ -3,7 +3,7 @@
   "displayName": "Claquet Connect",
   "publisher": "claquet-studio",
   "description": "Edit video on a timeline in VS Code. Ask Claquet AI for changes or connect your own chat in Codex, GitHub Copilot or Cline.",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "preview": true,
   "homepage": "https://claquet.studio/",
   "repository": {

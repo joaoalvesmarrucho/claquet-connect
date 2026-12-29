@@ -4,7 +4,7 @@ const vscode = require('vscode')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
-const { resolveProgram, runner, checkNode, registerCodex, clinePlan, clineSettings } = require('./registration')
+const { resolveProgram, runner, checkedServer, bundledCline, registerCodex, clinePlan, clineSettings } = require('./registration')
 const firstMessage = 'For Claquet Connect in VS Code, call only the claquet_connect tool on the claquet-connect MCP server. Show me the one-time code and stop. If already linked or unavailable, tell me and stop. Do not inspect a video or use the desktop skill, terminal, browser or files. Wait for my next message.'
 const checkMessage = 'Use only Claquet Connect MCP in this chat. Call claquet_project to tell me which video and editor are selected, then claquet_inspect to describe the timeline. Leave it unchanged. If unavailable, denied or no video is selected, tell me and stop. Never use the desktop skill, shell or files.'
 const editMessage = 'Using only Claquet Connect, add a marker named “Opening” at the start of the selected timeline. Verify the marker. If unavailable, stop.'
@@ -81,6 +81,12 @@ async function registerCline(location, config, inWorkspace) {
     if (opened()?.isDirty) return 'changed'
     const text = await fs.readFile(file, 'utf8')
     const { status, offset, insert } = clinePlan(text, config)
+    // Installing standalone Node later must not invalidate a working VS Code
+    // entry. Only probe our own executable, never a command from settings.
+    if (status === 'different' && !config.env) {
+      const bundled = await bundledCline(config.args, path.dirname(config.args[0]), { inWorkspace })
+      if (bundled && clinePlan(text, bundled).status === 'ready') return 'ready'
+    }
     if (status !== 'add') return status
     if (!await confirm()) return 'cancelled'
     if (!await safe() || await fs.readFile(file, 'utf8') !== text) return 'changed'
@@ -126,9 +132,13 @@ function assistants(context, review, showSetup, peers) {
     const cwd = context.globalStorageUri.fsPath
     let config
     try {
-      config = await server()
-      await checkNode(config.command, cwd)
+      config = await checkedServer(client, await server(), cwd, { inWorkspace })
     } catch (error) {
+      if (error.code === 'NO_CLINE_RUNTIME') return showSetup({
+        client, issue: true, description: error.message, retry: () => setup(client),
+        installLabel: 'Get Node.js LTS',
+        install: () => vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/en/download'))
+      })
       return showSetup({ client, issue: true, description: error.message, retry: () => setup(client) })
     }
     const copilot = client === 'GitHub Copilot'
@@ -180,12 +190,14 @@ function assistants(context, review, showSetup, peers) {
       const check = async () => {
         const cline = vscode.extensions.getExtension(clineId)
         if (!cline) return showSetup({ client, manual, issue: true, retry: check,
+          installLabel: 'Find Cline in Extensions',
           install: () => vscode.commands.executeCommand('extension.open', clineId),
           description: 'Install or enable Cline in this VS Code profile, then try again.' })
         const location = clineSettings(cline.packageJSON.version, path.dirname(cwd), require('node:os').homedir())
         const status = await registerCline(location, config, inWorkspace)
         const description = {
-          added: 'Claquet tools added. Open Cline and allow it to start the server if asked.',
+          added: 'Claquet tools added. Open Cline and allow it to start the server if asked.' +
+            (config.env ? ' Cline will use the Node.js included with VS Code.' : ''),
           ready: 'Cline already has the server entry. If the chat cannot return a code, check that claquet-connect is enabled in Cline.',
           disabled: 'Enable claquet-connect in Cline’s MCP Servers, then try again.',
           different: 'Cline has a different claquet-connect entry. We left it unchanged. Compare it with Manual setup.',
