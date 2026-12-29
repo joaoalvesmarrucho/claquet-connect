@@ -32,7 +32,15 @@ async function createProject(engine, openProject) {
 }
 
 function activate(context) {
-  if (!workspace.isTrusted || vscode.env.remoteName) return
+  if (vscode.env.remoteName) return
+  if (!workspace.isTrusted) {
+    const ready = workspace.onDidGrantWorkspaceTrust(() => {
+      ready.dispose()
+      activate(context)
+    })
+    context.subscriptions.push(ready)
+    return
+  }
   const engine = new Engine(context.asAbsolutePath(process.platform === 'win32' ? 'bin/filmcraft-cli.exe' : 'bin/filmcraft-cli'))
   const sidebar = registerContext(context, engine)
   registerEditor(context, engine, sidebar)

@@ -27,6 +27,20 @@ Use desktop VS Code 1.100 or later in a trusted, local window on **Windows x64**
 
 **Missing these controls?** Check **Extensions → Installed → Claquet Connect**. The steps below describe 0.3.4. After updating, save your work and run **Developer: Reload Window** from the Command Palette. Reloading clears temporary chats, drafts and links. Request a fresh code if needed.
 
+## Use Claquet in Cline
+
+This feature is in local development. It requires the updated extension and account service. The published 0.3.4 preview supports linking a video to Cline.
+
+1. Open **Cline → Settings → API Configuration** in a trusted local VS Code window.
+2. Under **API Provider**, choose **GitHub Copilot (VS Code LM)**. In **Language Model**, select **claquet - Claquet** and choose **Done**. [Cline uses this menu for models from VS Code extensions](https://github.com/cline/cline/blob/main/apps/vscode/src/sdk/vscode-lm/README.md).
+3. Start a Cline task. Sign in to Claquet if prompted. Review **Use Claquet credit for Cline?** before allowing requests for this session.
+
+If the list is empty, choose **Refresh the model list**. Use a current version of desktop VS Code that identifies which extension requested the model.
+
+One task can make many paid requests, even if Cline shows $0. Check usage in your Claquet account. The permission covers Cline tasks in this window. Run **Claquet Connect: Manage Claquet model for Cline** to stop access. Disconnecting, changing workspace folders or ending the session also clears permission. Submitted requests may still be billed.
+
+The model accepts text and tool calls. Cline decides what context to send and controls tool execution. Claquet and its model provider receive the messages, code, tool definitions and results that Cline includes. Claquet saves replies for recovery. To let Cline edit a video, [link your chat](#link-another-assistant) and review video access separately.
+
 ## Edit subtitles with an assistant
 
 Try the request above on a video with an editable subtitle track. Text already rendered into the picture cannot be restyled as a subtitle.
@@ -101,6 +115,7 @@ The [public repository](https://github.com/joaoalvesmarrucho/claquet-connect) co
 | `sidebar.js`, `assistants.js`, `registration.js` | Project selection, assistant setup, local runtime checks and permissions |
 | `control.js`, `timeline.js`, `desktop.js` | Editing grants, target checks, local archive and desktop connection |
 | `chat.js`, `turn.js`, `account.js` | Sidebar conversation, permission checks, matching-code sign-in and managed assistant requests |
+| `provider.js` | Single VS Code language model, Cline consent and tool-call translation |
 | `link.js`, `mcp.js` | The local connection and MCP client interface |
 
 To check the handoff code on either supported platform with Node.js 22 or later, run `npm ci --ignore-scripts` followed by `npm test`. The public tests use two local clients with synthetic text. They require no account or model calls.

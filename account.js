@@ -6,7 +6,7 @@ const projectId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 
 async function request(route, body, token, signal) {
   const proposal = body && route.endsWith('/proposals')
-  const timeout = AbortSignal.timeout(proposal ? 120000 : 30000)
+  const timeout = AbortSignal.timeout(proposal || route === 'editor/language-model' ? 120000 : 30000)
   const response = await fetch(origin + '/api/' + route, {
     method: body ? 'POST' : 'GET',
     headers: { Origin: origin, 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
@@ -110,7 +110,7 @@ class Account {
     }
   }
 
-  // Only the extension's chat controller uses this adapter. No generic HTTP
+  // Only the extension's chat and model controllers use this adapter. No generic HTTP
   // proxy, request URL or token is exposed to webviews or linked MCP clients.
   async assistant(signal) {
     if (!this.managed) throw new Error('Sign in to Claquet AI first.')
@@ -137,6 +137,27 @@ class Account {
     }
     if (!status.canUseAgent || !(status.contextVersion >= 2)) throw new Error(status.reason || 'Claquet AI is unavailable.')
     const wait = this.wait
+    async function submit(route, input, id) {
+      let reply
+      try {
+        reply = await call(route, input)
+      } catch (error) {
+        check()
+        if (error.status && error.status < 500) throw error
+        // A dropped reply may already have incurred a charge. Never POST twice.
+      }
+      for (let count = 0; count <= 30; count++) {
+        if (reply) {
+          if ((id && reply.projectId !== id) || reply.requestId !== input.requestId) throw new Error('Unexpected Claquet reply.')
+          if (reply.status === 'ready') return reply
+          if (reply.status !== 'pending') throw new Error(reply.error?.message || 'Claquet could not finish this request. Check usage before retrying.')
+        }
+        if (count === 30) break
+        await wait(2000, undefined, { signal })
+        reply = await call(route + '/' + input.requestId)
+      }
+      throw new Error('Still waiting for Claquet. Check usage before retrying.')
+    }
     return {
       uid: session.uid, check,
       async project(id, title) {
@@ -147,25 +168,13 @@ class Account {
       async propose(id, input) {
         if (!projectId.test(id) || !projectId.test(input.requestId)) throw new Error('Invalid conversation request.')
         const route = 'projects/' + id + '/proposals'
-        let reply
-        try {
-          reply = await call(route, input)
-        } catch (error) {
-          check()
-          if (error.status && error.status < 500) throw error
-          // A dropped reply may already have incurred a charge. Never POST twice.
-        }
-        for (let count = 0; count <= 30; count++) {
-          if (reply) {
-            if (reply.projectId !== id || reply.requestId !== input.requestId) throw new Error('Unexpected Claquet reply.')
-            if (reply.status === 'ready') return reply
-            if (reply.status !== 'pending') throw new Error(reply.error?.message || 'Claquet could not finish this request. Check usage before retrying.')
-          }
-          if (count === 30) break
-          await wait(2000, undefined, { signal })
-          reply = await call(route + '/' + input.requestId)
-        }
-        throw new Error('Still waiting for Claquet. Check usage before retrying.')
+        return submit(route, input, id)
+      },
+      languageModelAvailable: status.languageModelVersion === 1,
+      async complete(input) {
+        if (status.languageModelVersion !== 1) throw new Error('The Claquet model for Cline is unavailable.')
+        if (!projectId.test(input.requestId)) throw new Error('Invalid model request.')
+        return submit('language-model', input)
       }
     }
   }
