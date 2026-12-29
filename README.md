@@ -1,64 +1,92 @@
 # Claquet Connect
 
-[Claquet](https://claquet.studio/) is a video editor with an AI assistant. **Claquet Connect brings its timeline into VS Code.** You can cut a screen recording, hear the result and export an MP4 in the same window where you built the app.
+[Claquet](https://claquet.studio/) is a video editor. **Open your video in VS Code and edit it from the chat you already use.** Claquet Connect brings the timeline, preview and Claquet AI into VS Code. You can also give Codex, GitHub Copilot or Cline access to that same timeline.
 
-## From a chat to a product demo
+> Make the subtitles red. Keep the timing and wording.
 
-Suppose you just built a new search feature. Your chat already knows what changed. You want a 30-second demo for the release.
-
-1. **Keep the decisions.** Ask a compatible VS Code chat to “Use `#claquetBrief` to turn our discussion into a 30-second demo plan.” Pick your Claquet project and review the plan before saving it. For example, “Start with an empty search box. Type Lisbon, show the filters and finish on the map.”
-2. **Cut the recording.** In your project, choose **Import** and click the recording to add it to the timeline. Use **Split** at each end of a long pause. Select the pause and choose **Ripple delete** to close the gap. Press **Play** to check the timing and sound.
-3. **Continue in another chat.** Ask for `#claquetContext` and choose the project summary. Review what the chat will receive, then ask it to draft a voiceover that fits the cut. When the video is ready, choose **Export MP4**.
-
-The brief saves instructions in the project for future work with Claquet’s assistant. You make the cuts in the timeline. You can also edit without a chat or pass a note between two chats without opening a video.
+Your assistant can change the subtitle track in the project you choose. Play the scene with sound to check the result. You can refine the cut by hand on the same timeline before exporting an MP4.
 
 ## Get started
 
-Use desktop VS Code 1.100 or later on **Windows x64** or a **Mac with Apple Silicon**. The extension includes the editing engine. You can start without the separate desktop app or a Claquet account.
+**Already have a timeline open? Click Chat with Claquet at the top, beside Export MP4.** The striped Claquet icon opens the same sidebar. Look for it in the Activity Bar or at the top of the right sidebar if you moved it there.
 
-1. Open **Extensions** (Ctrl+Shift+X on Windows, ⇧⌘X on Mac). Find [**Claquet Connect**](https://marketplace.visualstudio.com/items?itemName=claquet-studio.claquet) by **Claquet Studio** and choose **Install**. For an exact match, search for `@id:claquet-studio.claquet`.
-2. Open a trusted local folder. In the Command Palette, run **Claquet Connect: New project**, or open an existing `.clqt` file. Browser and remote windows are unsupported.
-3. To share notes or connect an assistant, click **Claquet Connect** in the status bar. Sign in only to read saved Claquet conversations.
+From an empty window, press **⇧⌘P** on Mac or **Ctrl+Shift+P** on Windows and run **Claquet Connect: Open sidebar**. Choose **Open project** for a `.clqt` or `.fcproj` file. To start from a recording, choose **New project**, then **Import** and click the clip to add it to the timeline.
 
-**Preview limits.** The Windows engine is unsigned. The Mac engine is signed with Developer ID and has not been notarized by Apple. Your operating system may block the engine. The separate [manual download](https://account.claquet.studio/?view=connect) can be an earlier Mac build. VS Code selects the right package for your computer from the Marketplace.
+**Check the video name and editor at the top of the sidebar.** Click the name to switch videos. Your assistant stays on this timeline when you change editor tabs. Under **Assistants**, choose where you want to chat.
 
-## Share context
+### Where do I type?
 
-1. Ask the source chat to use `#claquetHandoff` to summarize the relevant decisions. You can also select text in a local editor or enter a note with **Prepare a handoff**.
-2. Review the proposed text. Remove any secrets before preparing it. The window holds one note of up to 6,000 characters in memory for ten minutes. A new approved note replaces the previous one.
-3. In the receiving chat, request `#claquetContext`. Choose **One-time handoff** in VS Code. Check the recipient and text, then choose **Share with chat**. The first approved transfer consumes the note. Cancelling leaves it available until expiry. **Discard handoff** clears it immediately.
+| Assistant | Where to send your edit |
+| --- | --- |
+| Claquet AI | Type in the Claquet sidebar. Sign in through your browser, compare the codes and return to your draft. Sending uses Claquet credit. |
+| Codex, GitHub Copilot, Cline or another compatible assistant | [Link your chat](#link-another-assistant), then return to **the same chat that gave you the code**. Your usual provider handles the request. |
 
-These references work in chats that support VS Code language model tools. A request can also use selected editor text, a local project summary or chosen saved messages. Each transfer needs separate approval. For other chat interfaces you can select and copy text manually. Claquet Connect has no access to an assistant's private chat store. It cannot verify an unrelated provider's login.
+Linking gives your assistant a way to work on the selected video. Its messages stay in its own chat. Sharing a saved Claquet conversation is [a separate choice](#claquet-projects-and-conversations).
 
-## Link another assistant
+Use desktop VS Code 1.100 or later in a trusted, local window on **Windows x64** or **Apple Silicon Mac**. Manual editing works without an account. The extension includes the video engine. You can leave the standalone app closed and skip the desktop skill download.
 
-Local assistants with [MCP over stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) can work from different folders. Link them to the same VS Code window. Node.js 22 or later must be available to each client.
+**Missing these controls?** Check **Extensions → Installed → Claquet Connect**. The steps below describe 0.3.4. After updating, save your work and run **Developer: Reload Window** from the Command Palette. Reloading clears temporary chats, drafts and links. Request a fresh code if needed.
 
-1. Choose **Show assistant setup**. Add the displayed server to the assistant's private MCP settings. The command runs Node with the installed extension's bundled `mcp.cjs`. Use the absolute path to Node if necessary. Check the script path again after an extension update.
-2. Ask the assistant to call `claquet_connect`. Enter the code in **Link assistant** within two minutes. Choose a recognizable name. Only use a code that you just requested on this computer.
-3. Ask the sending chat to call `claquet_handoff` with a summary. The other chat can request `claquet_context`. These follow the same review steps as the VS Code tools. For example, “Share our caption decisions with the producer” and “Get the handoff from the writing room.”
+## Edit subtitles with an assistant
 
-The one-use code links that assistant process through a local connection on your computer. The name is your label for the connection. The assistant receives no Claquet credential. Use **Unlink assistant** to remove a client. Restarting its MCP process requires a fresh code. Links expire within six hours. Changing workspace folders or closing the window clears the links and pending handoff.
+Try the request above on a video with an editable subtitle track. Text already rendered into the picture cannot be restyled as a subtitle.
 
-## Claquet projects and conversations
+**Claquet AI** reads the selected project's timeline, including unsaved edits. Supported changes apply directly. Play a section with dialogue, then choose **Undo** in the conversation to revert the latest chat edit or save to keep it. **Stop** ends further steps. Completed edits stay on the timeline and a submitted model call can still be billed.
 
-- To save a chat summary, ask for `#claquetBrief` in VS Code, use `claquet_brief` over MCP, or choose **Add a brief to a local Claquet project**. Review the destination and combined goals. Approval appends the brief to the playbook, which Claquet includes in future agent requests. Goals hold up to 800 characters and 12 lines. Save and reopen the project in Claquet.
-- For a project excerpt, request context and choose the playbook and sequence. You can also open a read-only summary with **Share context**. Check any active file attachments before sending a chat.
-- **Saved conversations** use your verified Claquet account. Choose **Connect account**, check the email and matching code in the browser, then allow read access. Choose one of your projects and select from up to 16 recent saved steps.
+Use the clock to reopen a conversation from this window or review an excerpt from Claquet on this computer. The pencil starts a new conversation for this video. The sidebar keeps drafts and threads in memory while the project stays open. Use the gear for account and sharing controls.
 
-The account session stays in VS Code memory for up to six hours. It can read editor status, the owned project list and recent conversation history. It cannot change cloud projects or spend AI credit. **Disconnect account** clears review tabs, handoffs and links, then requests session revocation. A chat provider may retain text you shared. Saved playbook changes remain in the project.
+Signing in to Claquet AI approves a six-hour desktop session with access to private projects and paid requests. Sending uses your Claquet credit. A message can run up to six assistant steps. Claquet and its model provider receive the prompt, timeline details, project guidance, approved context and edit results. Claquet saves conversation records. This chat does not upload source media. The separate read-only connection cannot spend credit.
 
 ## Editing
 
-Run **Claquet Connect: New project** or **Claquet Connect: Open project**, or open a local `.clqt` or `.fcproj` file. Choose **Import** and click a media item to append it. Select a sequence to open its timeline. Select a clip and move the playhead inside it to split. Ripple delete closes the gap. Both edits include linked media. The monitor renders individual frames. **Export MP4** writes H.264 video to a new destination.
+To remove a pause, select a clip, move the playhead to the start of the pause and choose **Split**. Split again at the end, select the pause and choose **Ripple delete**. Both operations include linked media.
 
-VS Code handles Undo, Redo, Save and Auto Save. Use one editor at a time for a given file. The bundled native CLI works on temporary copies. Edits require the open document version to match. The project keeps its native format. A schema upgrade preserves a sibling backup. Offline media blocks the affected preview or export.
+**Play** previews the timeline mix. **Stop** holds the current frame. **Mute** affects only the preview. Choose **Export MP4** and pick a new destination for the H.264 video.
 
-Use Play and Stop under the monitor for video with the timeline audio mix. Mute affects only the preview. It buffers short sections locally. Stop holds the current frame. The native AI sidebar and cloud timeline sync are unavailable in this preview.
+VS Code handles Undo, Redo, Save and Auto Save. Use one editor at a time for each file. The native engine works on temporary copies. Offline media blocks the affected preview or export. To edit a timeline in a running Connect-enabled desktop preview, click the project picker and choose its **Desktop** entry. Match the approval code in the project window. The desktop app owns that edit and its Undo history.
+
+## Link another assistant
+
+**Already have a code?** Click the striped Claquet icon. Choose **Enter code from Codex** (or the chat you picked) and paste the code within two minutes. If you closed setup, use the gear → **Link assistant**. Then go back to the chat that gave you the code.
+
+For first-time setup, install Node.js 22 or later on this computer. In the Claquet sidebar, expand **Assistants** below the project name and click **Connect** beside your chat.
+
+- **Codex** · **Register with Codex** checks your [Codex user settings](https://learn.chatgpt.com/docs/extend/mcp?surface=ide) and adds Claquet if missing. If the tools are missing from your chat, start a new one. Save your work and reload the window if necessary.
+- **GitHub Copilot** · Choose **Open MCP servers**, select **Claquet Connect** and choose **Start**. Review the trust prompt. In Copilot Chat, enable Claquet tools in Agent mode. If [automatic discovery](https://code.visualstudio.com/api/extension-guides/ai/mcp) is unavailable, choose **Manual setup**.
+- **Cline** · Review the settings location and choose **Add to Cline**. Cline 4 shares its server settings across profiles. In Cline, check that **claquet-connect** is enabled under **MCP Servers**. If Cline needs to create its settings first, open [MCP Servers → Configure → Configure MCP Servers](https://docs.cline.bot/mcp/mcp-overview) and return to Claquet to **Try again**.
+- **Other assistant** · Choose **Set up → Manual setup** and copy the server entry into your MCP client’s private settings.
+
+Choose **Copy and open** for your assistant, or **Copy message** for another client. Paste the message in that chat and send it. This requests a code only. Bring it back to the Claquet sidebar.
+
+**Linked** means the chat has reached this window. Choose **Review video access**. Check the video, editor and chat before choosing **Allow for this session**. **Can edit** means that assistant can now read and change this video. Selecting a different video ends that permission.
+
+Choose **Open** for your assistant and return to the same chat. Check the video before your first edit.
+
+> Use only Claquet Connect. Which video and editor are selected? Describe the timeline without editing it. If you can't reach it, stop.
+
+If you skipped the review, VS Code will ask for permission when the assistant first tries to read the project. Once you recognise the timeline, describe the change you want in that chat.
+
+**No code?** If the chat says it is already linked, check **Assistants** in this window. If the tool is missing, check that Claquet Connect is enabled in that chat and retry in a fresh chat. If asked to open the desktop app, search for files or sign in through a browser to get a link code, stop and check setup. The standalone desktop skill controls a separate app. It cannot see unsaved changes in VS Code.
+
+This links the assistant process to this window. All chats using that process share its permissions. A label does not verify a provider login. The assistant receives no Claquet credential. Use **Manage access** to revoke permissions. Restarting its MCP process requires a fresh code. Links expire within six hours. Changing workspace folders or closing the window clears the links.
+
+## Share context
+
+Under the gear, choose **Share context** to prepare a handoff, review selected text or save editing instructions to a project. A handoff works without a project. It stays in memory for ten minutes and can be shared once. Check the recipient and text before sharing. A provider may retain the information you send.
+
+## Claquet projects and conversations
+
+**Share project conversation** lets you review an excerpt from a saved desktop chat and give it to a linked assistant. Sign in with the same account, choose the conversation and check the recipient and text. New messages stay private until you share again. Use **Manage access** to revoke the grant.
+
+To carry instructions into the desktop app, choose **Share context → Add a brief to a local Claquet project**. Review the project and the combined goals. Approval appends your note to the project's playbook. Save and reopen the project in Claquet.
+
+**Connect account for read-only access** lets you read saved conversations without enabling paid requests. **Disconnect account** clears session chats, review tabs, handoffs and links, then requests session revocation. Saved playbook changes remain.
 
 ## Support and privacy
 
-For help, email [hello@claquet.studio](mailto:hello@claquet.studio). For a reproducible bug, [open a public issue](https://github.com/joaoalvesmarrucho/claquet-connect/issues). Include your VS Code and extension versions. Leave out pairing codes, project files and private conversations. Report security issues by email.
+The Mac engine is signed with a Developer ID and has not been notarized by Apple. The Windows engine is unsigned. Your operating system may block this preview. Use a local VS Code window on an Apple Silicon Mac or a Windows x64 PC.
+
+For help, email [hello@claquet.studio](mailto:hello@claquet.studio). To [report a bug](https://github.com/joaoalvesmarrucho/claquet-connect/issues), include your VS Code and extension versions. Leave out pairing codes, project files and private conversations.
 
 [Claquet privacy notice](https://claquet.studio/privacy/) · [Terms of service](https://claquet.studio/terms/)
 
@@ -70,7 +98,9 @@ The [public repository](https://github.com/joaoalvesmarrucho/claquet-connect) co
 | --- | --- |
 | `extension.js`, `engine.js`, `media/` | The editor, local engine calls and playback controls |
 | `context.js`, `connect.js`, `project.js` | Text review, one-time transfers and project briefs |
-| `account.js` | Browser pairing and read-only access to saved conversations |
+| `sidebar.js`, `assistants.js`, `registration.js` | Project selection, assistant setup, local runtime checks and permissions |
+| `control.js`, `timeline.js`, `desktop.js` | Editing grants, target checks, local archive and desktop connection |
+| `chat.js`, `turn.js`, `account.js` | Sidebar conversation, permission checks, matching-code sign-in and managed assistant requests |
 | `link.js`, `mcp.js` | The local connection and MCP client interface |
 
 To check the handoff code on either supported platform with Node.js 22 or later, run `npm ci --ignore-scripts` followed by `npm test`. The public tests use two local clients with synthetic text. They require no account or model calls.

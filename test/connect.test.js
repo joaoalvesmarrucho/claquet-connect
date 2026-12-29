@@ -92,13 +92,27 @@ if (process.platform === 'win32') test('a Windows invitation requires the matchi
   assert.equal(fs.existsSync(file), false)
 })
 
+test('pairing and retries disclose no video and never prompt for project access', async t => {
+  const agent = await client(process.env.CLAQUET_MCP || path.resolve(__dirname, '../mcp.js'), __dirname)
+  t.after(() => agent.close())
+  let calls = 0
+  const code = await agent.code()
+  assert.equal((await agent.call('claquet_project')).isError, true)
+  const channel = await link(code, () => { calls++; return 'private timeline' }, () => {})
+  t.after(() => channel.dispose())
+  const status = await agent.call('claquet_connect')
+  assert.match(status.content[0].text, /already linked/i)
+  assert.doesNotMatch(status.content[0].text, /private timeline|claquet_project/)
+  assert.equal(calls, 0)
+})
+
 test('two real MCP clients in separate working directories exchange one reviewed note, with no project', async t => {
   const script = process.env.CLAQUET_MCP || path.resolve(__dirname, '../mcp.js')
   const writer = await client(script, __dirname)
   t.after(() => writer.close())
   const reader = await client(script, path.dirname(__dirname))
   t.after(() => reader.close())
-  assert.deepEqual((await writer.list()).tools.map(t => t.name), ['claquet_connect', ...tools.map(t => t.name)])
+  assert.deepEqual((await writer.list()).tools.map(t => t.name), ['claquet_connect', ...[...tools, ...require('../control').controls].map(t => t.name)])
   assert.equal((await writer.call('claquet_context')).isError, true)
   assert.equal((await reader.call('claquet_connect', { uid: 'x' })).isError, true)
   const ui = { ...approved, release: () => false }

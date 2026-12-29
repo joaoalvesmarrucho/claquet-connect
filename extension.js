@@ -13,12 +13,7 @@ function localFile(uri) {
   return uri.fsPath
 }
 
-function openProject(uri) {
-  if (!/\.(clqt|fcproj)$/i.test(localFile(uri))) throw new Error('Choose a .clqt or .fcproj file.')
-  return commands.executeCommand('vscode.openWith', uri, 'claquet.timeline')
-}
-
-async function createProject(engine) {
+async function createProject(engine, openProject) {
   const format = await window.showQuickPick([
     { label: 'Landscape', description: '1920 × 1080', width: 1920, height: 1080 },
     { label: 'Portrait', description: '1080 × 1920', width: 1080, height: 1920 },
@@ -39,30 +34,29 @@ async function createProject(engine) {
 function activate(context) {
   if (!workspace.isTrusted || vscode.env.remoteName) return
   const engine = new Engine(context.asAbsolutePath(process.platform === 'win32' ? 'bin/filmcraft-cli.exe' : 'bin/filmcraft-cli'))
-  const { projectTools } = require('./project')
-  registerContext(context, projectTools(engine, openProject))
-  registerEditor(context, engine)
+  const sidebar = registerContext(context, engine)
+  registerEditor(context, engine, sidebar)
 }
 
-function registerEditor(context, engine) {
+function registerEditor(context, engine, sidebar) {
   const provider = {
     resolveCustomTextEditor(document, panel) {
-      return resolveEditor(context, engine, document, panel)
+      return resolveEditor(context, engine, document, panel, sidebar)
     }
   }
   context.subscriptions.push(
     window.registerCustomEditorProvider('claquet.timeline', provider, {
       webviewOptions: { retainContextWhenHidden: true }
     }),
-    commands.registerCommand('claquet.new', () => createProject(engine)),
+    commands.registerCommand('claquet.new', () => createProject(engine, sidebar.open)),
     commands.registerCommand('claquet.open', async () => {
       const files = await window.showOpenDialog({ filters: { Claquet: ['clqt', 'fcproj'] }, canSelectMany: false })
-      if (files?.length) return openProject(files[0])
+      if (files?.length) return sidebar.open(files[0])
     })
   )
 }
 
-async function resolveEditor(context, engine, document, panel) {
+async function resolveEditor(context, engine, document, panel, sidebar) {
   const file = localFile(document.uri)
   const media = Uri.joinPath(context.extensionUri, 'media')
   const view = panel.webview
@@ -70,11 +64,38 @@ async function resolveEditor(context, engine, document, panel) {
   const template = await fs.readFile(path.join(media.fsPath, 'index.html'), 'utf8')
   let disposed = false
   let active, preview, state, snapshot
-  let busy = false
+  let busy = false, loading, playhead = 0, sequenceId
   const send = message => !disposed && view.postMessage(message)
   const current = version => !disposed && !document.isClosed && document.version === version
 
-  async function refresh() {
+  const target = require('./timeline').timeline(document, engine, {
+    busy: () => busy,
+    ready: () => loading,
+    export: sidebar.exportVideo,
+    async choose() {
+      const files = await window.showOpenDialog({ canSelectMany: true, openLabel: 'Import media' })
+      return files?.map(localFile)
+    },
+    async preview(frame) {
+      if (!state?.sequence || frame >= state.sequence.durationFrames) throw new Error('Choose a frame inside the sequence.')
+      await panel.reveal(panel.viewColumn, true)
+      send({ kind: 'seek', version: document.version, frame })
+      return { requestedFrame: frame }
+    },
+    replace(before, after) {
+      const edit = new vscode.WorkspaceEdit()
+      edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(before.length)), after)
+      return workspace.applyEdit(edit)
+    }
+  })
+  const remove = sidebar.add(target)
+
+  function refresh() {
+    loading = loadState()
+    return loading
+  }
+
+  async function loadState() {
     active?.abort()
     preview?.abort()
     const controller = active = new AbortController()
@@ -88,6 +109,11 @@ async function resolveEditor(context, engine, document, panel) {
       snapshot = input
       state = next
       const seq = state.sequence
+      // Establish the same cursor the webview will display before another
+      // inspection can mint a snapshot after an edit.
+      playhead = seq?.id === sequenceId ? Math.min(playhead, Math.max(0, (seq?.durationFrames || 0) - 1)) : 0
+      sequenceId = seq?.id
+      target.position(seq?.durationFrames ? playhead : undefined)
       const rate = seq?.settings.frame_rate
       const tracks = (rows, type) => rows.map(({ name, locked, items }) => ({
         name, type, locked, clips: items.map(({ clip, name, startFrame, endFrame }) => ({ clip, name, startFrame, endFrame }))
@@ -144,9 +170,16 @@ async function resolveEditor(context, engine, document, panel) {
 
   async function handle(message) {
     if (message.kind === 'ready') return refresh()
-    if (message.kind === 'context') return commands.executeCommand('claquet.context')
+    if (message.kind === 'context') return sidebar.openChat(target)
     const { version, kind, frame, id } = message
     if (!state || !current(version)) return
+    if (kind === 'position') {
+      if (Number.isSafeInteger(frame) && frame >= 0 && frame < state.sequence?.durationFrames) {
+        playhead = frame
+        target.position(frame, Number.isSafeInteger(id) ? id : undefined)
+      }
+      return
+    }
     if (kind === 'preview') return render(message)
     if (kind === 'stop') return preview?.abort()
     if (kind === 'play') {
@@ -178,7 +211,9 @@ async function resolveEditor(context, engine, document, panel) {
         if (!action.name) return
       }
       if (!current(version)) return
+      await target.writable()
       const result = await engine.edit(snapshot, state, action, active.signal)
+      await target.writable()
       if (!current(version)) return
       const edit = new vscode.WorkspaceEdit()
       edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(snapshot.text.length)), result)
@@ -197,6 +232,7 @@ async function resolveEditor(context, engine, document, panel) {
   })
   panel.onDidDispose(() => {
     disposed = true
+    remove()
     active?.abort()
     preview?.abort()
     messages.dispose()

@@ -2,8 +2,8 @@
   "name": "claquet",
   "displayName": "Claquet Connect",
   "publisher": "claquet-studio",
-  "description": "Edit video in VS Code with Claquet. Turn a chat into a video brief, cut clips on a timeline and export an MP4 on Windows or Mac.",
-  "version": "0.2.4",
+  "description": "Edit video on a timeline in VS Code. Ask Claquet AI for changes or connect your own chat in Codex, GitHub Copilot or Cline.",
+  "version": "0.3.4",
   "preview": true,
   "homepage": "https://claquet.studio/",
   "repository": {
@@ -88,6 +88,36 @@
         "command": "claquet.handoff",
         "title": "Prepare a handoff",
         "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.sidebar",
+        "title": "Open sidebar",
+        "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.selectProject",
+        "title": "Choose project",
+        "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.permissions",
+        "title": "Manage access",
+        "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.assistant",
+        "title": "Set up assistant",
+        "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.conversation",
+        "title": "Share project conversation",
+        "category": "Claquet Connect"
+      },
+      {
+        "command": "claquet.detach",
+        "title": "Disconnect project",
+        "category": "Claquet Connect"
       }
     ],
     "customEditors": [
@@ -162,6 +192,31 @@
           ],
           "additionalProperties": false
         }
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "claquet-connect",
+          "title": "Claquet Connect",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "claquet-connect": [
+        {
+          "id": "claquet.project",
+          "type": "webview",
+          "name": "Assistant",
+          "contextualTitle": "Claquet Connect"
+        }
+      ]
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "claquet.connect",
+        "label": "Claquet Connect"
       }
     ]
   },

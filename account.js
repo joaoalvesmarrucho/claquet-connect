@@ -5,15 +5,18 @@ const origin = 'https://account.claquet.studio'
 const projectId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 
 async function request(route, body, token, signal) {
-  const timeout = AbortSignal.timeout(30000)
+  const proposal = body && route.endsWith('/proposals')
+  const timeout = AbortSignal.timeout(proposal ? 120000 : 30000)
   const response = await fetch(origin + '/api/' + route, {
     method: body ? 'POST' : 'GET',
-    headers: { Origin: origin, 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
+      ...(proposal && { 'x-claquet-assistant-contract': '3' }) },
     body: body && JSON.stringify(body), redirect: 'error', credentials: 'omit',
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout
   })
   if (!response.ok) {
-    const error = new Error(route === 'auth/desktop/start' && response.status === 400
+    const error = new Error(response.status === 402 ? 'Check your Claquet balance before sending another message.'
+      : route === 'auth/desktop/start' && response.status === 400
       ? 'The account service does not support read-only context pairing yet.'
       : 'Claquet returned ' + response.status + '. Check your account and try again.')
     error.status = response.status
@@ -55,12 +58,19 @@ class Account {
     this.onDisconnect()
   }
 
-  async connect(approve, signal) {
-    if (this.#pending || this.#session) throw new Error('Disconnect the current Claquet session before signing in again.')
+  get managed() {
+    return !!this.label && this.#session.managed
+  }
+
+  // The read-only link can never submit a message. The user must separately
+  // approve a standard, non-remembered desktop session for the same identity.
+  async connect(approve, signal, managed = false) {
+    const previous = this.#session
+    if (this.#pending || previous && (!managed || previous.managed)) throw new Error('Disconnect the current Claquet session before signing in again.')
     const task = this.#pending = new AbortController()
     signal = AbortSignal.any([signal, task.signal])
     try {
-      const start = await this.api('auth/desktop/start', { scope: 'context:read' }, undefined, signal)
+      const start = await this.api('auth/desktop/start', managed ? { remember: false } : { scope: 'context:read' }, undefined, signal)
       const expires = validateStart(start)
       signal.throwIfAborted()
       if (!await approve(start.verificationUri, start.userCode)) return
@@ -71,15 +81,25 @@ class Account {
         if (result.status === 'pending') continue
         const { user, token } = result
         const until = Date.parse(result.expiresAt)
-        if (result.status !== 'approved' || !/^ccx_[\w-]{43}$/.test(token) ||
+        if (result.status !== 'approved' || !(managed ? /^ccd_[\w-]{43}$/ : /^ccx_[\w-]{43}$/).test(token) ||
             typeof user?.uid !== 'string' || !user.uid || user.emailVerified !== true ||
             !(until > Date.now() && until <= Date.now() + 7 * 3600000)) {
           throw new Error('An approved, verified Claquet account is required.')
         }
-        const status = await this.api('editor/status', undefined, token, signal)
-        signal.throwIfAborted()
-        if (status.user?.uid !== user.uid) throw new Error('The Claquet account changed during sign-in.')
-        this.#session = { uid: user.uid, token, until, label: user.email || user.displayName || user.uid }
+        try {
+          const status = await this.api('editor/status', undefined, token, signal)
+          signal.throwIfAborted()
+          if (this.#session !== previous || status.user?.uid !== user.uid || previous && previous.uid !== user.uid) {
+            throw new Error('The Claquet account changed during sign-in. Use the same account.')
+          }
+          if (managed && (!status.canUseAgent || !(status.contextVersion >= 2))) throw new Error(status.reason || 'Claquet AI is unavailable for this account.')
+        } catch (error) {
+          await this.api('auth/desktop/logout', {}, token).catch(() => {})
+          throw error
+        }
+        clearTimeout(this.expiry)
+        this.#session = { uid: user.uid, token, until, managed, label: user.email || user.displayName || user.uid }
+        if (previous) this.api('auth/desktop/logout', {}, previous.token).catch(() => {})
         this.expiry = setTimeout(() => this.#clear(), until - Date.now())
         this.expiry.unref()
         return this.label
@@ -90,11 +110,87 @@ class Account {
     }
   }
 
+  // Only the extension's chat controller uses this adapter. No generic HTTP
+  // proxy, request URL or token is exposed to webviews or linked MCP clients.
+  async assistant(signal) {
+    if (!this.managed) throw new Error('Sign in to Claquet AI first.')
+    const session = this.#session
+    const check = () => {
+      signal.throwIfAborted()
+      if (!this.managed || this.#session !== session) throw new Error('Claquet AI session ended.')
+    }
+    const call = async (path, body) => {
+      check()
+      try {
+        const result = await this.api('editor/' + path, body, session.token, signal)
+        check()
+        return result
+      } catch (error) {
+        if (session === this.#session && [401, 403].includes(error.status)) this.#clear()
+        throw error
+      }
+    }
+    const status = await call('status')
+    if (status.user?.uid !== session.uid) {
+      this.#clear()
+      throw new Error('Claquet account changed.')
+    }
+    if (!status.canUseAgent || !(status.contextVersion >= 2)) throw new Error(status.reason || 'Claquet AI is unavailable.')
+    const wait = this.wait
+    return {
+      uid: session.uid, check,
+      async project(id, title) {
+        if (!projectId.test(id)) throw new Error('Invalid conversation project.')
+        const { project } = await call('projects', { requestId: id, title, engineVersion: '0.15.0' })
+        if (project?.ownerUid !== session.uid || project.id !== id) throw new Error('Wrong Claquet project or account.')
+      },
+      async propose(id, input) {
+        if (!projectId.test(id) || !projectId.test(input.requestId)) throw new Error('Invalid conversation request.')
+        const route = 'projects/' + id + '/proposals'
+        let reply
+        try {
+          reply = await call(route, input)
+        } catch (error) {
+          check()
+          if (error.status && error.status < 500) throw error
+          // A dropped reply may already have incurred a charge. Never POST twice.
+        }
+        for (let count = 0; count <= 30; count++) {
+          if (reply) {
+            if (reply.projectId !== id || reply.requestId !== input.requestId) throw new Error('Unexpected Claquet reply.')
+            if (reply.status === 'ready') return reply
+            if (reply.status !== 'pending') throw new Error(reply.error?.message || 'Claquet could not finish this request. Check usage before retrying.')
+          }
+          if (count === 30) break
+          await wait(2000, undefined, { signal })
+          reply = await call(route + '/' + input.requestId)
+        }
+        throw new Error('Still waiting for Claquet. Check usage before retrying.')
+      }
+    }
+  }
+
   async disconnect() {
     this.#pending?.abort()
     const session = this.#session
     this.#clear()
     if (session) await this.api('auth/desktop/logout', {}, session.token)
+  }
+
+  async verifiedUid(signal) {
+    const session = this.#session
+    if (!this.label || !session) throw new Error('Connect your Claquet account again.')
+    try {
+      const status = await this.api('editor/status', undefined, session.token, signal)
+      if (!this.label || this.#session !== session || status.user?.uid !== session.uid) {
+        if (this.#session === session) this.#clear()
+        throw new Error('Account changed.')
+      }
+      return session.uid
+    } catch (error) {
+      if (session === this.#session && [401, 403].includes(error.status)) this.#clear()
+      throw error
+    }
   }
 
   async choose(chooseProject, chooseTurns, confirm) {

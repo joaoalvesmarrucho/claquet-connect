@@ -167,7 +167,7 @@ async function link(code, invoke, closed) {
       if (busy || id !== ++last) return dispose()
       busy = true
       Promise.resolve().then(() => invoke(name, input, controller.signal))
-        .then(text => send({ id, text }), () => send({ id, failed: true }))
+        .then(text => send({ id, text }), error => send({ id, failed: true, reason: error?.publicReason }))
         .finally(() => { busy = false })
     })
     socket.once('connect', () => send({ code: endpoint.request }))

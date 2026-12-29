@@ -105,20 +105,35 @@ class Engine {
       const result = await invoke('--save', 'exec', command, JSON.stringify(params))
       if (result?.errors?.length) throw new Error(result.errors.join('\n'))
       if (result?.cuts === 0) throw new Error('No clips were split. Check the track lock and playhead position.')
-      // The native serializer backs up an older schema beside the project on
-      // first save. Keep that backup beyond the lifetime of the scratch copy.
-      const backup = (await fs.readdir(path.dirname(project))).find(name =>
-        name !== path.basename(project) && / \(schema v\d+ backup\)\.(clqt|fcproj)$/i.test(name))
-      if (backup) {
-        const destination = path.join(path.dirname(snapshot.file), backup)
-        try {
-          await fs.writeFile(destination, snapshot.text, { flag: 'wx', mode: 0o600 })
-        } catch (error) {
-          if (error.code !== 'EEXIST' || await fs.readFile(destination, 'utf8') !== snapshot.text) throw error
-        }
-      }
+      await this.backup(snapshot, project)
       return fs.readFile(project, 'utf8')
     })
+  }
+
+  control(snapshot, request, signal) {
+    return this.withProject(snapshot, signal, async (invoke, project, folder) => {
+      await fs.writeFile(path.join(folder, 'request.json'), JSON.stringify(request), { mode: 0o600 })
+      const write = request.op === 'edit'
+      const data = await invoke(...(write ? ['--save'] : []), 'connect')
+      if (!write) return { data }
+      await this.backup(snapshot, project)
+      return { data, text: await fs.readFile(project, 'utf8') }
+    })
+  }
+
+  async backup(snapshot, project) {
+    // The native serializer backs up an older schema beside the project on
+    // first save. Keep that backup beyond the lifetime of the scratch copy.
+    const backup = (await fs.readdir(path.dirname(project))).find(name =>
+      name !== path.basename(project) && / \(schema v\d+ backup\)\.(clqt|fcproj)$/i.test(name))
+    if (backup) {
+      const destination = path.join(path.dirname(snapshot.file), backup)
+      try {
+        await fs.writeFile(destination, snapshot.text, { flag: 'wx', mode: 0o600 })
+      } catch (error) {
+        if (error.code !== 'EEXIST' || await fs.readFile(destination, 'utf8') !== snapshot.text) throw error
+      }
+    }
   }
 
   preview(snapshot, sequence, frame, signal) {

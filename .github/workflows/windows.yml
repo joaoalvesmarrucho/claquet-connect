@@ -24,7 +24,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test test/connect.test.js
+          node --test test/connect.test.js test/registration.test.js
       - name: Install by ID in a fresh VS Code profile
         if: inputs.marketplace
         shell: pwsh

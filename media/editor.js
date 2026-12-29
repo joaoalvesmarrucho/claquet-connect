@@ -148,6 +148,7 @@ function hint(text) {
 function position(index) {
   const frames = sequence?.frames || 0
   frame = Math.max(0, Math.min(index, frames - 1))
+  api.postMessage({ kind: 'position', version, frame, id: selected?.clip })
   $('seek').max = Math.max(0, frames - 1)
   $('seek').value = frame
   $('tracks').style.setProperty('--position', (frames ? frame / frames * 100 : 0) + '%')
@@ -278,6 +279,9 @@ window.addEventListener('message', ({ data }) => {
       showItems(data.items)
       showTimeline()
       seek(frame)
+      break
+    case 'seek':
+      if (data.version === version) seek(data.frame)
       break
     case 'preview':
       if (playing || data.version !== version || data.frame !== frame || loading) return

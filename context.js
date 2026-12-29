@@ -24,21 +24,26 @@ function selection() {
   }
 }
 
-function registerContext(context, project) {
+function registerContext(context, engine) {
   const peers = new Map()
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 5)
-  status.command = 'claquet.context'
+  status.command = 'claquet.sidebar'
   status.name = 'Claquet Connect'
   const account = new Account(undefined, undefined, reset)
   let epoch = 0
 
   function update() {
-    status.text = '$(plug) Claquet Connect' + (hub.note ? ' $(mail)' : '')
-    status.tooltip = 'Share context · ' + peers.size + ' linked assistants'
+    const t = panel.control.target
+    status.text = '$(plug) Claquet' + (t ? ' · ' + t.label.replaceAll('$', '') + ' · ' + t.owner : ' Connect') + (hub.note ? ' $(mail)' : '')
+    panel.refresh()
+    status.tooltip = 'Open Claquet Connect · ' + peers.size + ' linked assistants'
   }
 
   function reset() {
     epoch++
+    panel.resetChat()
+    panel.control.clear()
+    if (panel.control.target?.owner === 'Desktop') panel.control.pin()
     for (const peer of peers.values()) peer.dispose()
     peers.clear()
     hub.reset()
@@ -55,8 +60,16 @@ function registerContext(context, project) {
     }))
   }
 
-  async function connect() {
-    if (account.label) return window.showInformationMessage('Connected as ' + account.label)
+  async function connect(managed = false, signal) {
+    if (account.label && (!managed || account.managed)) return window.showInformationMessage('Connected as ' + account.label)
+    if (managed) {
+      const approve = 'Continue in browser'
+      const result = await window.showInformationMessage('Sign in to Claquet AI?', {
+        modal: true, detail: 'Compare the codes and approve a six-hour Claquet desktop session. This allows paid AI requests and access to your private projects. This extension uses it for chat and conversation history. You will review the project before the first message. No key is shared with another assistant.'
+      }, approve)
+      if (result !== approve) return
+    }
+    signal?.throwIfAborted()
     return window.withProgress({
       location: vscode.ProgressLocation.Notification, title: 'Connect Claquet', cancellable: true
     }, async (progress, token) => {
@@ -66,7 +79,8 @@ function registerContext(context, project) {
         const label = await account.connect((address, code) => {
           progress.report({ message: 'Approve the matching code ' + code + ' in your browser.' })
           return env.openExternal(vscode.Uri.parse(address))
-        }, controller.signal)
+        }, signal ? AbortSignal.any([controller.signal, signal]) : controller.signal, managed)
+        update()
         if (label) window.showInformationMessage('Connected as ' + label + ' for this VS Code session.')
       } finally {
         cancel.dispose()
@@ -114,37 +128,58 @@ function registerContext(context, project) {
     await window.showTextDocument(await workspace.openTextDocument(uri), { preview: false })
   }
 
-  async function linkAssistant() {
+  async function linkAssistant(client = panel.setupClient()) {
     const generation = epoch
+    const guided = require('./assistants').chatCommands.has(client)
     const input = await window.showInputBox({
-      title: 'Link assistant to this window',
-      prompt: 'Enter the one-time code you just requested with claquet_connect on this computer.',
+      title: guided ? 'Link ' + client + ' to this window' : 'Link assistant to this window',
+      prompt: 'Paste the code you just requested in ' + (guided ? client : 'your assistant chat') + ' on this computer. Only use your own code.',
       placeHolder: 'XXXX-XXXX-XXXX-XXXX', ignoreFocusOut: true,
       validateInput: value => codePattern.test(value.trim().toUpperCase()) ? undefined : 'Enter all four groups.'
     })
     if (!input || epoch !== generation) return
     const code = input.trim().toUpperCase()
-    const label = await window.showInputBox({
-      title: 'Name this assistant',
-      prompt: 'Use a name you will recognize when reviewing requests. Each transfer needs approval.',
-      value: 'Local assistant', ignoreFocusOut: true,
+    const label = guided ? client : await window.showInputBox({
+      title: 'Which chat gave you the code?',
+      prompt: 'This name will appear when you approve access. Return to that chat to request edits.',
+      placeHolder: 'Codex, GitHub Copilot, Cline or another name', ignoreFocusOut: true,
       validateInput: value => /^[\p{L}\d][\p{L}\d _.-]{0,30}$/u.test(value.trim()) ? undefined : 'Use a short name.'
     })
     if (!label || epoch !== generation) return
     const peer = label.trim() + ' · ' + code.slice(-4)
     let session
     try {
-      session = await link(code, (name, args, signal) => invoke(peer, name, args, signal), () => {
-        if (peers.get(peer) === session) peers.delete(peer)
+      session = await link(code, async (name, args, signal) => {
+        if (peers.get(peer) !== session) throw new Error('Disconnected.')
+        if (!require('./control').isControl(name)) return invoke(peer, name, args, signal)
+        try {
+          const result = await panel.control.invoke(session, name, args, signal)
+          const text = JSON.stringify(result)
+          if (JSON.stringify(text).length > 62000) throw new Error('Project context too large. Narrow the request.')
+          return text
+        } catch (error) {
+          // Native errors may contain local paths. Keep those in VS Code.
+          const allowed = /^(Access not granted|Inspect the project|Timeline or selection|Desktop timeline|Project or permissions|No matching action|An edit is in progress|Project context too large|Invalid Claquet tool|Unavailable editing tool)/
+          if (!signal.aborted) window.showErrorMessage(error.message)
+          throw Object.assign(new Error('Request failed'), { publicReason: allowed.test(error.message) ? error.message.slice(0, 140) : 'Request declined or failed. Review Claquet Connect in VS Code, then inspect again.' })
+        }
+      }, () => {
+        panel.control.revoke(session)
+        if (peers.get(peer) === session) {
+          peers.delete(peer)
+          if (hub.note?.peer === peer) hub.discard()
+        }
         update()
       })
     } catch {
-      throw new Error('Could not link. Request a fresh code on this computer with claquet_connect.')
+      throw new Error('Could not link. Ask for a new code in the same chat and enter it here within two minutes.')
     }
     if (generation !== epoch || peers.has(peer)) return session.dispose()
+    session.label = peer
+    session.client = label.trim()
     peers.set(peer, session)
     update()
-    window.showInformationMessage('Linked ' + peer + ' to this window.')
+    await panel.showSetup({ client: session.client, peer: session })
   }
 
   async function unlink() {
@@ -153,27 +188,16 @@ function registerContext(context, project) {
       title: 'Unlink assistant'
     })
     if (!selected || peers.get(selected.label) !== selected.session) return
+    panel.control.revoke(selected.session)
     selected.session.dispose()
     peers.delete(selected.label)
     if (hub.note?.peer === selected.label) hub.discard()
     update()
   }
 
-  async function setup() {
-    const command = { command: 'node', args: [context.asAbsolutePath('mcp.cjs')] }
-    return review([
-      'Claquet Connect', '',
-      'Use a trusted local MCP assistant with Node.js 22 or later. Add this server to its private settings.',
-      'If the client uses a different format, copy the command and argument below.', '',
-      JSON.stringify({ mcpServers: { 'claquet-connect': command } }, null, 2), '',
-      'Ask the assistant to call claquet_connect. In this window choose Claquet Connect → Link assistant.',
-      'Enter the code within two minutes and give the assistant a name you recognize.', '',
-      'To share a summary, ask the source chat to use claquet_handoff.',
-      'Ask the receiving chat to use claquet_context and approve the exact text here.',
-      'The connection lasts until the assistant closes, you unlink it, or six hours pass.',
-      'After upgrading the extension, check the script path in your settings.'
-    ].join('\n'), 'Assistant setup.txt')
-  }
+  const setup = require('./assistants').assistants(context, review, info => panel.showSetup(info), peers)
+  const panel = require('./sidebar').sidebar(context, engine, { account, connect, peers, register, update, setup, linkAssistant })
+  const project = require('./project').projectTools(panel.control)
 
   const toProject = 'Add a brief to a local Claquet project'
   const fromProject = 'Read a local playbook and sequence'
@@ -261,7 +285,7 @@ function registerContext(context, project) {
     if (choice) return choice.run()
   }
 
-  register('connect', connect)
+  register('connect', () => connect())
   register('disconnect', disconnect)
   register('context', menu)
   register('handoff', prepare)
@@ -287,6 +311,7 @@ function registerContext(context, project) {
   context.subscriptions.push(status, workspace.onDidChangeWorkspaceFolders(reset), { dispose: reset })
   update()
   status.show()
+  return panel
 }
 
 module.exports = { registerContext }

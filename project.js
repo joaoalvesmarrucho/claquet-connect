@@ -1,49 +1,42 @@
 'use strict'
 
-const vscode = require('vscode')
-const { window, workspace } = vscode
+const { window, commands } = require('vscode')
+const { randomUUID } = require('node:crypto')
 
-function projectTools(engine, openProject) {
+// Legacy handoffs still require per-transfer approval. Use the same pinned
+// project and stale-edit checks as the live assistant tools.
+function projectTools(control) {
   async function project() {
-    const tab = window.tabGroups.activeTabGroup.activeTab?.input
-    const current = tab instanceof vscode.TabInputCustom && tab.viewType === 'claquet.timeline'
-    const [uri] = current ? [tab.uri] : await window.showOpenDialog({
-      title: 'Choose the Claquet project', filters: { Claquet: ['clqt', 'fcproj'] }, canSelectMany: false
-    }) || []
-    if (!uri) return
-    if (!current) await openProject(uri)
-    const document = await workspace.openTextDocument(uri)
-    const version = document.version
-    function check() {
-      if (document.isClosed || document.version !== version) throw new Error('The project changed. Review it again.')
+    if (!control.target) await commands.executeCommand('claquet.selectProject')
+    const target = control.target
+    if (!target) return
+    const { data, stamp } = await target.read({ op: 'inspect' })
+    const check = () => {
+      if (control.target !== target) throw new Error('Choose the project again.')
     }
-    const input = { file: uri.fsPath, text: document.getText() }
-    const data = await engine.withProject(input, undefined, invoke => invoke('exec', 'project.agentData'))
     check()
-    return { document, check, input, data }
+    return { data, stamp, target, check }
   }
 
   async function readProject(confirm) {
-    const target = await project()
-    if (!target) return
-    const { sequence } = await engine.inspect(target.input)
-    target.check()
-    const { playbook, plan } = target.data
-    const text = JSON.stringify({
-      project: require('node:path').basename(target.input.file), playbook, plan, sequence: sequence && {
-        name: sequence.name, frames: sequence.durationFrames, rate: sequence.settings.frame_rate,
-        dimensions: [sequence.settings.width, sequence.settings.height], markers: sequence.markers.map(m => m.name)
-      }
-    }, null, 2)
+    const current = await project()
+    if (!current) return
+    const { data, target, stamp, check } = current
+    const { playbook, plan, sequence, sequenceName, markers } = data
+    const text = JSON.stringify({ project: target.label, playbook, plan, sequence: sequence && {
+      name: sequenceName, frames: Math.round(sequence.durationTicks * sequence.fps / data.ticksPerSecond),
+      fps: sequence.fps, dimensions: [sequence.widthPx, sequence.heightPx], markers: markers?.map(m => m.name)
+    } }, null, 2)
     if (confirm && !await confirm(text)) return
-    target.check()
+    if ((await target.read({ op: 'inspect' })).stamp !== stamp) throw new Error('Project changed. Review it again.')
+    check()
     return text
   }
 
   async function brief(initial, peer, active = () => true) {
-    const target = await project()
-    if (!target || !active()) return
-    const { document, input, check, data } = target
+    const current = await project()
+    if (!current || !active()) return
+    const { data, target, stamp, check } = current
     const text = await window.showInputBox({
       title: 'Editing goals from ' + peer, prompt: 'Review the brief. It will be appended to the existing goals.',
       value: initial, ignoreFocusOut: true, validateInput: value => {
@@ -52,21 +45,18 @@ function projectTools(engine, openProject) {
       }
     })
     if (!text || !active()) return
-    const goals = [data.playbook.goals, text.trim()].filter(Boolean).join('\n')
+    const goals = [data.playbook?.goals, text.trim()].filter(Boolean).join('\n')
     const approve = await window.showWarningMessage('Add these goals to the project playbook?', {
-      modal: true, detail: input.file + '\n\n' + goals + '\n\nClaquet includes the playbook in future agent requests. VS Code Auto Save applies.'
+      modal: true, detail: target.owner + ' · ' + (target.file || target.label) + '\n\n' + goals +
+        '\n\nClaquet includes the playbook in future agent requests. VS Code Auto Save applies.'
     }, 'Add brief')
     if (approve !== 'Add brief' || !active()) return
-    check()
-    const result = await engine.edit(input, null, { kind: 'brief', goals })
-    check()
-    if (!active()) return
-    const edit = new vscode.WorkspaceEdit()
-    edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(input.text.length)), result)
-    if (!await workspace.applyEdit(edit)) throw new Error('Could not update this project.')
-    return 'Brief added. Save and reopen the project in Claquet to use it.'
+    await target.write({ op: 'brief', goals, batch: randomUUID() }, stamp, null, undefined, () => {
+      check()
+      if (!active()) throw new Error('Disconnected.')
+    })
+    return 'Brief added. Save the project to keep it.'
   }
-
   return { readProject, brief }
 }
 
