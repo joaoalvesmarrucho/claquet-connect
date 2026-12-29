@@ -6,11 +6,13 @@ Edit a video in a VS Code tab. If you work with several assistants, Claquet Conn
 
 ## Get started
 
-1. For a direct install, download the VSIX from [Claquet](https://account.claquet.studio/?view=connect). In VS Code, choose **Extensions → … → Install from VSIX…** and select the file. The direct download and Marketplace builds may have different versions.
+1. In VS Code, open **Extensions** (⇧⌘X). Search for [**Claquet Connect**](https://marketplace.visualstudio.com/items?itemName=claquet-studio.claquet), check that the publisher is **Claquet Studio** and choose **Install**. For an exact match, search for `@id:claquet-studio.claquet`.
 2. Open a trusted local folder on your Mac. Remote windows and browser sessions are unsupported.
 3. Click **Claquet Connect** in the status bar to prepare a handoff. To start editing, open a `.clqt` file or press **⇧⌘P** and run **Claquet Connect: New project**.
 
 Local editing and one-time handoffs work without a Claquet account. Sign in only if you want to read saved Claquet conversations.
+
+**Manual installation.** If you downloaded a [VSIX from Claquet](https://account.claquet.studio/?view=connect), choose **Extensions → … → Install from VSIX…** and select the file. Opening it in a text editor displays a binary file warning. The direct download may be an earlier version.
 
 ## Share context
 
