@@ -1,0 +1,5 @@
+node_modules/
+bin/
+*.vsix
+.env*
+.DS_Store

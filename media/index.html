@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src data:; img-src data: {source}; style-src {source} 'unsafe-inline'; script-src 'nonce-{nonce}';">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="{media}/editor.css">
+  <title>Claquet</title>
+</head>
+<body>
+  <header>
+    <img alt="" src="{media}/icon.png" width="23" height="23">
+    <strong>Claquet</strong><span id="file"></span>
+    <button id="context">Share context</button>
+    <button id="export" disabled>Export MP4</button>
+  </header>
+  <main>
+    <aside>
+      <div class="bar"><strong>Project</strong><button id="import" disabled>Import</button></div>
+      <div id="items"></div>
+      <button id="addSequence" disabled>+ Sequence</button>
+    </aside>
+    <section aria-label="Program monitor">
+      <div class="bar"><strong id="sequence"></strong><small id="settings"></small></div>
+      <div id="screen"><audio id="mix" preload="auto"></audio><video id="movie" muted playsinline hidden></video><img id="preview" alt="Sequence preview" hidden><span id="hint">Opening project…</span></div>
+      <div class="transport">
+        <button id="prev" aria-label="Previous frame" disabled>‹</button>
+        <button id="play" disabled title="Play from playhead (Space)">▶ Play</button>
+        <button id="stop" disabled title="Stop at current frame (Space)">■ Stop</button>
+        <button id="next" aria-label="Next frame" disabled>›</button>
+        <button id="mute" aria-pressed="false" title="Mute preview">Mute</button>
+        <output id="time"></output>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="bar">
+      <strong>Timeline</strong>
+      <button id="marker" disabled>Add marker</button>
+      <button id="split" disabled title="Split selected clip and linked media at the playhead">Split</button>
+      <button id="remove" disabled title="Remove selected clip and linked media, closing the gap">Ripple delete</button>
+      <small id="status" role="status"></small>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div class="row ruler">
+      <small id="frame"></small>
+      <div class="lane">
+        <div id="markers"></div>
+        <input type="range" aria-label="Playhead frame" id="seek" value="0" min="0" max="0" disabled>
+      </div>
+    </div>
+    <div id="tracks"></div>
+  </footer>
+  <script nonce="{nonce}" src="{media}/editor.js"></script>
+</body>
+</html>
