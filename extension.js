@@ -38,7 +38,7 @@ async function createProject(engine) {
 
 function activate(context) {
   if (!workspace.isTrusted || vscode.env.remoteName) return
-  const engine = new Engine(context.asAbsolutePath('bin/filmcraft-cli'))
+  const engine = new Engine(context.asAbsolutePath(process.platform === 'win32' ? 'bin/filmcraft-cli.exe' : 'bin/filmcraft-cli'))
   const { projectTools } = require('./project')
   registerContext(context, projectTools(engine, openProject))
   registerEditor(context, engine)

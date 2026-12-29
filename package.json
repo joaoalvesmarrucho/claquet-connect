@@ -2,8 +2,8 @@
   "name": "claquet",
   "displayName": "Claquet Connect",
   "publisher": "claquet-studio",
-  "description": "Edit video on a local timeline and share selected context between VS Code chats, MCP assistants and Claquet projects. For Apple Silicon Macs.",
-  "version": "0.2.3",
+  "description": "Edit video in VS Code with Claquet. Turn a chat into a video brief, cut clips on a timeline and export an MP4 on Windows or Mac.",
+  "version": "0.2.4",
   "preview": true,
   "homepage": "https://claquet.studio/",
   "repository": {

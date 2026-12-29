@@ -78,6 +78,20 @@ test('expired or malformed invitation codes cannot open a link', async () => {
   await assert.rejects(link('../invalid', assert.fail, assert.fail), /Invalid/)
 })
 
+if (process.platform === 'win32') test('a Windows invitation requires the matching local profile key and removes it on expiry', async t => {
+  const fs = require('node:fs')
+  const { createHash } = require('node:crypto')
+  const offer = await invite(assert.fail)
+  t.after(() => offer.dispose())
+  const id = createHash('sha256').update(offer.code).digest('hex').slice(0, 32)
+  const file = path.join(require('node:os').userInfo().homedir, 'AppData', 'Local', 'claquet-' + id + '.invite')
+  assert.equal(fs.statSync(file).size, 32)
+  fs.writeFileSync(file, Buffer.alloc(32))
+  await assert.rejects(link(offer.code, assert.fail, assert.fail))
+  offer.dispose()
+  assert.equal(fs.existsSync(file), false)
+})
+
 test('two real MCP clients in separate working directories exchange one reviewed note, with no project', async t => {
   const script = process.env.CLAQUET_MCP || path.resolve(__dirname, '../mcp.js')
   const writer = await client(script, __dirname)

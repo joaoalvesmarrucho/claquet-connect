@@ -1,0 +1,66 @@
+name: Windows VSIX check
+on:
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: GitHub release asset number in this repository
+        required: true
+      sha256:
+        description: SHA-256 of the reviewed Windows x64 VSIX
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch the exact candidate from this repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ inputs.asset }}
+          DIGEST: ${{ inputs.sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:ASSET -notmatch '^[0-9]+$' -or $env:DIGEST -notmatch '^[a-f0-9]{64}$') { throw 'Invalid release inputs' }
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/octet-stream" }
+          $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET"
+          Invoke-WebRequest $url -Headers $headers -OutFile candidate.vsix
+          if ((Get-FileHash candidate.vsix).Hash -ne $env:DIGEST) { throw 'Wrong package' }
+          Write-Host "Verified Windows VSIX $env:DIGEST"
+      - name: Install in a fresh VS Code profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-WebRequest https://update.code.visualstudio.com/latest/win32-x64-archive/stable -OutFile code.zip
+          tar -xf code.zip -C $env:RUNNER_TEMP
+          $code = "$env:RUNNER_TEMP\bin\code.cmd"
+          $ext = "$pwd\installed"
+          $data = "$pwd\profile"
+          & $code --version
+          & $code --user-data-dir $data --extensions-dir $ext --install-extension "$pwd\candidate.vsix"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $items = & $code --user-data-dir $data --extensions-dir $ext --list-extensions --show-versions
+          if ($items -notcontains "claquet-studio.claquet@$version") { throw 'Installation failed' }
+          $installed = @(Get-ChildItem $ext -Directory -Filter 'claquet-studio.claquet-*')
+          if ($installed.Count -ne 1) { throw 'Expected one Claquet installation' }
+          $env:CLAQUET_MCP = Join-Path $installed[0].FullName mcp.cjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test test/connect.test.js
+          $folder = New-Item -ItemType Directory -Path "$pwd\sample"
+          $probe = New-Item -ItemType Directory -Path "$pwd\probe"
+          '{"name":"claquet-test-probe","publisher":"local","version":"0.0.1","engines":{"vscode":"^1.100.0"}}' | Set-Content "$probe\package.json"
+          $argsList = @("--user-data-dir=$data", "--extensions-dir=$ext", "--extensionDevelopmentPath=$probe",
+            "--extensionTestsPath=$pwd\test\installed.cjs", "--skip-welcome", "--skip-release-notes",
+            "--disable-telemetry", "--disable-updates", "--new-window", "$folder")
+          $vsc = Start-Process "$env:RUNNER_TEMP\Code.exe" -ArgumentList $argsList -Wait -PassThru
+          if (Test-Path "$folder\failure.txt") { Get-Content "$folder\failure.txt" }
+          if ($vsc.ExitCode -ne 0 -or !(Test-Path "$folder\success.json")) { throw 'VS Code extension host check failed' }
+          Get-Content "$folder\success.json"

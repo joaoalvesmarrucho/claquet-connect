@@ -50,9 +50,9 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
         return result('Cancelled.', true)
       }
       return result('In VS Code, run “Claquet Connect: Link assistant” and enter ' + offer.code +
-        ' within two minutes. Use only a code you just requested on this Mac.')
+        ' within two minutes. Use only a code you just requested on this computer.')
     } catch {
-      return result('Could not start a local link on this Mac.', true)
+      return result('Could not start a local link on this computer.', true)
     } finally {
       starting = false
     }

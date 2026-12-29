@@ -118,7 +118,7 @@ function registerContext(context, project) {
     const generation = epoch
     const input = await window.showInputBox({
       title: 'Link assistant to this window',
-      prompt: 'Enter the one-time code you just requested with claquet_connect on this Mac.',
+      prompt: 'Enter the one-time code you just requested with claquet_connect on this computer.',
       placeHolder: 'XXXX-XXXX-XXXX-XXXX', ignoreFocusOut: true,
       validateInput: value => codePattern.test(value.trim().toUpperCase()) ? undefined : 'Enter all four groups.'
     })
@@ -139,7 +139,7 @@ function registerContext(context, project) {
         update()
       })
     } catch {
-      throw new Error('Could not link. Request a fresh code on this Mac with claquet_connect.')
+      throw new Error('Could not link. Request a fresh code on this computer with claquet_connect.')
     }
     if (generation !== epoch || peers.has(peer)) return session.dispose()
     peers.set(peer, session)
