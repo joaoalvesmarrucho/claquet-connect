@@ -47,12 +47,14 @@ jobs:
           Get-FileHash (Join-Path $installed[0].FullName bin/filmcraft-cli.exe) | Format-List
           $env:CLAQUET_MCP = Join-Path $installed[0].FullName mcp.cjs
           node --test test/connect.test.js
-          $folder = New-Item -ItemType Directory -Path "$pwd\sample"
-          $probe = New-Item -ItemType Directory -Path "$pwd\probe"
+          $folder = (New-Item -ItemType Directory -Path "$pwd\sample").FullName
+          $probe = (New-Item -ItemType Directory -Path "$pwd\probe").FullName
           '{"name":"claquet-test-probe","publisher":"local","version":"0.0.1","engines":{"vscode":"^1.100.0"}}' | Set-Content "$probe\package.json"
+          # Simulate trusting only the empty fixture on this disposable runner.
+          if (Get-ChildItem -Force $folder) { throw 'Fixture must be empty' }
           $argsList = @("--user-data-dir=$data", "--extensions-dir=$ext", "--extensionDevelopmentPath=$probe",
             "--extensionTestsPath=$pwd\test\installed.cjs", "--skip-welcome", "--skip-release-notes",
-            "--disable-telemetry", "--disable-updates", "--new-window", "$folder")
+            "--disable-telemetry", "--disable-updates", "--disable-workspace-trust", "--new-window", "$folder")
           $vsc = Start-Process "$env:RUNNER_TEMP\vscode\Code.exe" -ArgumentList $argsList -Wait -PassThru
           if (Test-Path "$folder\failure.txt") { Get-Content "$folder\failure.txt" }
           if ($vsc.ExitCode -ne 0 -or !(Test-Path "$folder\success.json")) { throw 'VS Code extension host check failed' }
